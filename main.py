@@ -3,6 +3,9 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 import sys
+from config import system_prompt, available_functions
+from functions.call_function import call_function
+import traceback
 
 def main():
     load_dotenv()
@@ -15,10 +18,28 @@ def main():
         messages = [types.Content(role="user", parts=[types.Part(text=user_prompt)])]
         response = client.models.generate_content(
                 model="gemini-2.0-flash-001",
-                contents=messages
+                contents=messages,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    tools=[available_functions],
+                    ),
             )
-        # print("RESPONSE:")
-        # print(response.text)
+        function_calls = response.function_calls
+        if function_calls:
+            try:
+                function_call_result = call_function(function_calls[0], verbose=verbose)
+            except Exception as e:
+                print(f"Error during function call: {e}")
+                traceback.print_exc()
+                sys.exit(1)
+
+            if verbose:
+                print(f"-> {function_call_result.parts[0].function_response.response}")
+
+            return
+
+
+        print(response.text)
         if verbose:
             print(f"User prompt: {user_prompt}")
             print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")

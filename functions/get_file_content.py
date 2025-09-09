@@ -1,5 +1,6 @@
 import os
 from os.path import isdir, isfile
+from google.genai import types
 
 MAX_CHARS = 10000
 
@@ -25,3 +26,22 @@ def get_file_content(working_directory, file_path):
         return file_content_string
     except Exception as e:
         return f'Error: {str(e)}'
+
+schema_get_file_content = types.FunctionDeclaration(
+    name="get_file_content",
+    description="Reads the contents of a specific file within the working directory. Returns the file content, truncated if it's too large.the working directory is present get its content do not ask user for directory",
+    parameters=types.Schema(
+        type=types.Type.OBJECT,
+        properties={
+            "file_path": types.Schema(
+                type=types.Type.STRING,
+                description="The path to the file to read, relative to the working directory.",
+            ),
+            "working_directory": types.Schema(
+                type=types.Type.STRING,
+                description="The root working directory. File must be inside this directory.",
+            ),
+        },
+        required=["file_path", "working_directory"],
+    )
+)
