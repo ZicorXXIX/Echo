@@ -8,8 +8,6 @@ def get_file_content(working_directory, file_path):
     working_directory = os.path.abspath(working_directory)
     target_file = os.path.abspath(os.path.join(working_directory, file_path))
 
-    print(target_file)
-
     if not target_file.startswith(working_directory):
         return f'Error: Cannot read "{file_path}" as it is outside the permitted working directory'
 

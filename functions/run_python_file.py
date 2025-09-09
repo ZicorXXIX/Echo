@@ -23,7 +23,6 @@ def run_python_file(working_directory, file_path, args=[]):
                 timeout=30,
                 cwd=abs_working_directory
                 )
-        print(result)
         output = f'STDOUT:"{result.stdout}"\nSTDERR:"{result.stderr}"\n' 
         if result.returncode != 0:
             output += f'Process exited with code "{result.returncode}"'

@@ -1,55 +1,84 @@
+import sys
 import os
-from dotenv import load_dotenv
 from google import genai
 from google.genai import types
-import sys
-from config import system_prompt, available_functions
-from functions.call_function import call_function
-import traceback
+from dotenv import load_dotenv
+
+from prompts import system_prompt
+from functions.call_function import call_function, available_functions
+
 
 def main():
     load_dotenv()
 
-    try:
-        user_prompt = sys.argv[1]
-        verbose = "--verbose" in sys.argv[1:]
-        api_key = os.environ.get("GEMINI_API_KEY")
-        client = genai.Client(api_key=api_key)
-        messages = [types.Content(role="user", parts=[types.Part(text=user_prompt)])]
-        response = client.models.generate_content(
-                model="gemini-2.0-flash-001",
-                contents=messages,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_prompt,
-                    tools=[available_functions],
-                    ),
-            )
-        function_calls = response.function_calls
-        if function_calls:
-            try:
-                function_call_result = call_function(function_calls[0], verbose=verbose)
-            except Exception as e:
-                print(f"Error during function call: {e}")
-                traceback.print_exc()
-                sys.exit(1)
+    verbose = "--verbose" in sys.argv
+    args = []
+    for arg in sys.argv[1:]:
+        if not arg.startswith("--"):
+            args.append(arg)
 
+    if not args:
+        print("AI Code Assistant")
+        print('\nUsage: python main.py "your prompt here" [--verbose]')
+        print('Example: python main.py "How do I fix the calculator?"')
+        sys.exit(1)
+
+    api_key = os.environ.get("GEMINI_API_KEY")
+    client = genai.Client(api_key=api_key)
+
+    user_prompt = " ".join(args)
+
+    if verbose:
+        print(f"User prompt: {user_prompt}\n")
+
+    messages = [
+        types.Content(role="user", parts=[types.Part(text=user_prompt)]),
+    ]
+
+    generate_content(client, messages, verbose)
+
+
+def generate_content(client, messages, verbose):
+    max_steps = 25
+
+    for _ in range(max_steps):
+        response = client.models.generate_content(
+            model="gemini-2.0-flash-001",
+            contents=messages,
+            config=types.GenerateContentConfig(
+                tools=[available_functions], system_instruction=system_prompt
+            ),
+        )
+        if verbose:
+            print("Prompt tokens:", response.usage_metadata.prompt_token_count)
+            print("Response tokens:", response.usage_metadata.candidates_token_count)
+
+        for candidate in response.candidates:
+                if candidate.content:
+                    messages.append(candidate.content)
+
+        if not response.function_calls:
+            print(response.text)
+            return response.text
+
+        function_responses = []
+        for function_call_part in response.function_calls:
+            function_call_result = call_function(function_call_part, verbose)
+            if (
+                not function_call_result.parts
+                or not function_call_result.parts[0].function_response
+            ):
+                raise Exception("empty function call result")
             if verbose:
                 print(f"-> {function_call_result.parts[0].function_response.response}")
 
-            return
+            function_responses.append(function_call_result.parts[0])
+        messages.append(function_responses)
+
+        if not function_responses:
+            raise Exception("no function responses generated, exiting.")
 
 
-        print(response.text)
-        if verbose:
-            print(f"User prompt: {user_prompt}")
-            print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
-            print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
-    except:
-        print("AI Code Assistant")
-        print('\nUsage: python main.py "your prompt here"')
-        print('Example: python main.py "How do I build a calculator app?"')
-        print("Error: Provide valid argv")
-        sys.exit(1)
-
-if __name__  == "__main__":
+if __name__ == "__main__":
     main()
+
